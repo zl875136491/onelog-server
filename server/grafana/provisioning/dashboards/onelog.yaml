@@ -1,0 +1,8 @@
+apiVersion: 1
+
+providers:
+  - name: OneLog
+    folder: OneLog
+    type: file
+    options:
+      path: /var/lib/onelog/dashboards

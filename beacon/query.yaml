@@ -1,0 +1,8 @@
+users:
+  - bearer_token: '%{ONELOG_BEACON_QUERY_TOKEN}'
+    url_map:
+      - src_paths:
+          - /internal/select/.*
+          - /select/logsql/(query|hits|stats_query|stats_query_range|field_names|field_values|stream_field_names|stream_field_values|streams)
+          - /health
+        url_prefix: http://local-logs:9428/

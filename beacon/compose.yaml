@@ -1,0 +1,71 @@
+name: onelog-beacon
+
+services:
+  local-logs:
+    image: ${ONELOG_VLOGS_IMAGE:-victoriametrics/victoria-logs:v1.55.0@sha256:7bec543b83cbff641e4b568c6f28d8e9cd779e4eab3add9f8806c32af23ea1e1}
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=14d
+      - -search.maxQueryDuration=20s
+    volumes: [local-logs:/data]
+    restart: unless-stopped
+
+  query:
+    image: ${ONELOG_VMAUTH_IMAGE:-victoriametrics/vmauth:v1.138.0@sha256:a6235ec2d1f22ac7458c60af15d04be564d6b1e1f51098f76baf99cc3eacb278}
+    command:
+      - -auth.config=/etc/onelog/query.yaml
+      - -httpListenAddr=:8427
+      - -tls
+      - -tlsCertFile=/tls/beacon.crt
+      - -tlsKeyFile=/tls/beacon.key
+    environment:
+      ONELOG_BEACON_QUERY_TOKEN: ${ONELOG_BEACON_QUERY_TOKEN:?set Beacon query token}
+    volumes:
+      - ./query.yaml:/etc/onelog/query.yaml:ro
+      - ${ONELOG_BEACON_TLS_DIR:?set Beacon TLS directory}:/tls:ro
+    ports:
+      - "${ONELOG_BEACON_BIND:-127.0.0.1}:${ONELOG_BEACON_QUERY_PORT:-9429}:8427"
+    depends_on: [local-logs]
+    restart: unless-stopped
+
+  ingress:
+    image: ${ONELOG_VECTOR_IMAGE:-timberio/vector:0.46.1-alpine@sha256:ca248fb6b6839d8a02b487a3abe3f612c8f97fe164b7a7ccbf8f795eda0d935d}
+    entrypoint: [/usr/local/bin/onelog-ingress]
+    environment:
+      ONELOG_INTERNAL_TOKEN: ${ONELOG_INTERNAL_TOKEN:?set a private regional pipeline token}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ${ONELOG_BEACON_BIN:-./bin/onelog-ingress}:/usr/local/bin/onelog-ingress:ro
+      - ${ONELOG_BEACON_TLS_DIR:?set Beacon TLS directory}:/tls:ro
+      - ${ONELOG_BEACON_REGISTRY_DIR:-./registry}:/registry
+    ports:
+      - "${ONELOG_BEACON_BIND:-127.0.0.1}:${ONELOG_AGENT_PORT:-6000}:7443"
+    depends_on: [vector]
+    restart: unless-stopped
+
+  vector:
+    image: ${ONELOG_VECTOR_IMAGE:-timberio/vector:0.46.1-alpine@sha256:ca248fb6b6839d8a02b487a3abe3f612c8f97fe164b7a7ccbf8f795eda0d935d}
+    command: [--config, /etc/onelog/vector.yaml]
+    environment:
+      ONELOG_CENTER_URL: ${ONELOG_CENTER_URL:?set center HTTPS URL}
+      ONELOG_REGION: ${ONELOG_REGION:-北京}
+      ONELOG_WRITER_ID: ${ONELOG_WRITER_ID:?set a stable regional writer ID}
+      ONELOG_INTERNAL_TOKEN: ${ONELOG_INTERNAL_TOKEN:?set a private regional pipeline token}
+      ONELOG_CRITICAL_TOKEN: ${ONELOG_CRITICAL_TOKEN:?set critical token}
+      ONELOG_AUDIT_TOKEN: ${ONELOG_AUDIT_TOKEN:?set audit token}
+      ONELOG_METRICS_TOKEN: ${ONELOG_METRICS_TOKEN:?set metrics token}
+      ONELOG_REGION_BUFFER_BYTES: ${ONELOG_REGION_BUFFER_BYTES:-1073741824}
+      ONELOG_CENTER_BUFFER_BYTES: ${ONELOG_CENTER_BUFFER_BYTES:-536870912}
+    volumes:
+      - ./vector.yaml:/etc/onelog/vector.yaml:ro
+      - ./normalize.vrl:/etc/onelog/normalize.vrl:ro
+      - ${ONELOG_BEACON_TLS_DIR:?set Beacon TLS directory}:/tls:ro
+      - vector-data:/var/lib/vector
+    depends_on: [local-logs]
+    restart: unless-stopped
+
+volumes:
+  local-logs:
+  vector-data:

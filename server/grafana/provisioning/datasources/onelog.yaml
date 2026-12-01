@@ -1,0 +1,50 @@
+apiVersion: 1
+
+datasources:
+  - name: OneLog 请求与采集指标
+    uid: onelog-metrics
+    type: prometheus
+    access: proxy
+    url: http://vmauth:8427/metrics
+    isDefault: true
+    editable: false
+    jsonData:
+      httpHeaderName1: Authorization
+      httpMethod: POST
+      timeInterval: 30s
+    secureJsonData: &authorization
+      httpHeaderValue1: Bearer $ONELOG_OPS_TOKEN
+  - name: OneLog 中心关键日志
+    uid: onelog-critical
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://vmauth:8427/logs-critical
+    editable: false
+    jsonData: &logs_options
+      httpHeaderName1: Authorization
+      maxLines: 500
+    secureJsonData: *authorization
+  - name: OneLog 中心审计
+    uid: onelog-audit
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://vmauth:8427/logs-audit
+    editable: false
+    jsonData: *logs_options
+    secureJsonData: *authorization
+  - name: OneLog 地区明细
+    uid: onelog-regions
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://vmauth:8427/logs-all
+    editable: false
+    jsonData: *logs_options
+    secureJsonData: *authorization
+  - name: OneLog 北京明细
+    uid: onelog-beijing
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://vmauth:8427/logs-beijing
+    editable: false
+    jsonData: *logs_options
+    secureJsonData: *authorization

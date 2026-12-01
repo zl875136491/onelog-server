@@ -1,0 +1,131 @@
+data_dir: /var/lib/vector
+
+sources:
+  regional_ingest_http:
+    type: http_server
+    address: 0.0.0.0:6010
+    path: /ingest
+    strict_path: true
+    auth:
+      username: onelog-ingress
+      password: ${ONELOG_INTERNAL_TOKEN}
+    decoding: {codec: json}
+    framing: {method: newline_delimited}
+  internal:
+    type: internal_metrics
+    scrape_interval_secs: 15
+
+transforms:
+  normalize:
+    type: remap
+    inputs: ['regional_ingest_*']
+    file: /etc/onelog/normalize.vrl
+    drop_on_error: true
+    drop_on_abort: true
+  classify:
+    type: route
+    inputs: [normalize]
+    reroute_unmatched: false
+    route:
+      critical: '.retention_class == "critical"'
+      audit: '.retention_class == "audit"'
+      request: '.request_completed == true'
+  request_time:
+    type: remap
+    inputs: [classify.request]
+    source: '.timestamp = now()'
+  request_metrics:
+    type: log_to_metric
+    inputs: [request_time]
+    metrics:
+      - type: counter
+        field: status
+        name: app_http_requests_total
+        tags:
+          region: '{{ region }}'
+          app_id: '{{ app_id }}'
+          env: '{{ env }}'
+          route: '{{ route }}'
+          status: '{{ status }}'
+          writer_id: '{{ writer_id }}'
+  aggregate:
+    type: aggregate
+    inputs: [request_metrics]
+    interval_ms: 30000
+  health_tags:
+    type: remap
+    inputs: [internal]
+    source: |
+      .tags.region = get_env_var!("ONELOG_REGION")
+      .tags.writer_id = get_env_var!("ONELOG_WRITER_ID")
+
+sinks:
+  local:
+    type: http
+    inputs: [normalize]
+    uri: http://local-logs:9428/insert/jsonline
+    compression: gzip
+    encoding: {codec: json}
+    framing: {method: newline_delimited}
+    healthcheck: {enabled: false}
+    acknowledgements: {enabled: true}
+    request:
+      headers: &log_headers
+        Content-Type: application/stream+json
+        VL-Stream-Fields: region,app_id,env,log_type
+        VL-Time-Field: event_time
+        VL-Msg-Field: message
+    buffer:
+      type: disk
+      max_size: ${ONELOG_REGION_BUFFER_BYTES}
+      when_full: block
+
+  critical:
+    type: http
+    inputs: [classify.critical]
+    uri: ${ONELOG_CENTER_URL}/ingest/logs/insert/jsonline
+    compression: gzip
+    encoding: {codec: json}
+    framing: {method: newline_delimited}
+    healthcheck: {enabled: false}
+    acknowledgements: {enabled: true}
+    auth: {strategy: bearer, token: '${ONELOG_CRITICAL_TOKEN}'}
+    tls: {ca_file: /tls/ca.crt}
+    request: {headers: *log_headers}
+    buffer: &center_buffer
+      type: disk
+      max_size: ${ONELOG_CENTER_BUFFER_BYTES}
+      when_full: drop_newest
+
+  audit:
+    type: http
+    inputs: [classify.audit]
+    uri: ${ONELOG_CENTER_URL}/ingest/audit/insert/jsonline
+    compression: gzip
+    encoding: {codec: json}
+    framing: {method: newline_delimited}
+    healthcheck: {enabled: false}
+    acknowledgements: {enabled: true}
+    auth: {strategy: bearer, token: '${ONELOG_AUDIT_TOKEN}'}
+    tls: {ca_file: /tls/ca.crt}
+    request: {headers: *log_headers}
+    buffer: *center_buffer
+
+  request_remote_write:
+    type: prometheus_remote_write
+    inputs: [aggregate]
+    endpoint: ${ONELOG_CENTER_URL}/ingest/metrics/api/v1/write
+    healthcheck: {enabled: false}
+    acknowledgements: {enabled: false}
+    auth: {strategy: bearer, token: '${ONELOG_METRICS_TOKEN}'}
+    tls: {ca_file: /tls/ca.crt}
+    buffer: *center_buffer
+
+  health_remote_write:
+    type: prometheus_remote_write
+    inputs: [health_tags]
+    endpoint: ${ONELOG_CENTER_URL}/ingest/metrics/api/v1/write
+    healthcheck: {enabled: false}
+    auth: {strategy: bearer, token: '${ONELOG_METRICS_TOKEN}'}
+    tls: {ca_file: /tls/ca.crt}
+    buffer: *center_buffer

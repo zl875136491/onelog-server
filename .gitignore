@@ -1,0 +1,8 @@
+.env
+pilot-state/
+beacon/bin/
+beacon/registry/
+*.key
+*.crt
+*.token
+__pycache__/

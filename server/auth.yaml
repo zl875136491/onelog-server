@@ -1,0 +1,34 @@
+users:
+  - bearer_token: '%{ONELOG_CRITICAL_TOKEN}'
+    url_map:
+      - src_paths: [/ingest/logs/insert/jsonline]
+        drop_src_path_prefix_parts: 2
+        url_prefix: http://critical:9428/
+  - bearer_token: '%{ONELOG_AUDIT_TOKEN}'
+    url_map:
+      - src_paths: [/ingest/audit/insert/jsonline]
+        drop_src_path_prefix_parts: 2
+        url_prefix: http://audit:9428/
+  - bearer_token: '%{ONELOG_METRICS_TOKEN}'
+    url_map:
+      - src_paths: [/ingest/metrics/api/v1/write]
+        drop_src_path_prefix_parts: 2
+        url_prefix: http://metrics:8428/
+  - bearer_token: '%{ONELOG_OPS_TOKEN}'
+    url_map:
+      - src_paths: ['/logs-critical/(health|select/logsql/(query|hits|stats_query|stats_query_range|field_names|field_values|stream_field_names|stream_field_values|streams))']
+        drop_src_path_prefix_parts: 1
+        url_prefix: http://critical:9428/
+      - src_paths: ['/logs-audit/(health|select/logsql/(query|hits|stats_query|stats_query_range|field_names|field_values|stream_field_names|stream_field_values|streams))']
+        drop_src_path_prefix_parts: 1
+        url_prefix: http://audit:9428/
+      - src_paths: ['/logs-all/(health|select/logsql/(query|hits|stats_query|stats_query_range|field_names|field_values|stream_field_names|stream_field_values|streams))']
+        drop_src_path_prefix_parts: 1
+        url_prefix: http://federated:9428/
+      - src_paths: ['/logs-beijing/(health|select/logsql/(query|hits|stats_query|stats_query_range|field_names|field_values|stream_field_names|stream_field_values|streams))']
+        drop_src_path_prefix_parts: 1
+        headers: ['Authorization: Bearer %{ONELOG_BEACON_QUERY_TOKEN}']
+        url_prefix: '%{ONELOG_BEACON_QUERY_URL}/'
+      - src_paths: ['/metrics/(health|api/v1/(query|query_range|labels|label/[^/]+/values|series|metadata|status/buildinfo))']
+        drop_src_path_prefix_parts: 1
+        url_prefix: http://metrics:8428/

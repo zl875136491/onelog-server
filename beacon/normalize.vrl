@@ -1,0 +1,37 @@
+if .schema_version != 1 {
+  abort
+}
+
+.region = get_env_var!("ONELOG_REGION")
+.writer_id = get_env_var!("ONELOG_WRITER_ID")
+if !is_timestamp(.event_time) {
+  .event_time = parse_timestamp(string(.event_time) ?? "", format: "%+") ?? now()
+}
+.level = upcase(string(.level) ?? "INFO")
+status = to_int(.status) ?? 0
+latency = to_float(.latency_ms) ?? 0.0
+allowed = array(del(.onelog_http_routes)) ?? []
+del(.path)
+del(.host)
+del(.source_type)
+
+.request_completed = .request_completed == true && status >= 100 && status <= 599
+if .request_completed == true {
+  candidate = string(.route) ?? ""
+  .route = if candidate != "" && includes(allowed, candidate) { candidate } else { "__other__" }
+  .status = status
+}
+
+.retention_class = "regional_only"
+if includes(["admin_login", "permission_change"], .audit_action) {
+  .log_type = "audit"
+  .retention_class = "audit"
+  .request_completed = false
+} else {
+  del(.audit_action)
+  if .level == "ERROR" || .level == "FATAL" || (status >= 500 && status <= 599) || (.request_completed == true && latency >= 2000.0) {
+    .retention_class = "critical"
+  }
+}
+.critical = .retention_class != "regional_only"
+.rule_version = 1

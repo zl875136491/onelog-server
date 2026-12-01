@@ -1,0 +1,94 @@
+{
+  "uid": "onelog-pilot",
+  "title": "OneLog 北京试点",
+  "schemaVersion": 41,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "links": [
+    {
+      "title": "北京日志",
+      "type": "link",
+      "icon": "search",
+      "tooltip": "查北京地区脱敏明细，保留 14 天",
+      "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22logs%22%3A%7B%22datasource%22%3A%22onelog-beijing%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22onelog-beijing%22%2C%22type%22%3A%22victoriametrics-logs-datasource%22%7D%2C%22editorMode%22%3A%22builder%22%2C%22queryType%22%3A%22instant%22%2C%22expr%22%3A%22*%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-2h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "keepTime": false,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "中心关键日志",
+      "type": "link",
+      "icon": "search",
+      "tooltip": "查错误、5xx 和慢请求的中心副本，保留 90 天",
+      "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22logs%22%3A%7B%22datasource%22%3A%22onelog-critical%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22onelog-critical%22%2C%22type%22%3A%22victoriametrics-logs-datasource%22%7D%2C%22editorMode%22%3A%22builder%22%2C%22queryType%22%3A%22instant%22%2C%22expr%22%3A%22*%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-2h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "keepTime": false,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "管理员审计",
+      "type": "link",
+      "icon": "search",
+      "tooltip": "查管理员登录与权限变更，保留 365 天",
+      "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22logs%22%3A%7B%22datasource%22%3A%22onelog-audit%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22onelog-audit%22%2C%22type%22%3A%22victoriametrics-logs-datasource%22%7D%2C%22editorMode%22%3A%22builder%22%2C%22queryType%22%3A%22instant%22%2C%22expr%22%3A%22*%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-2h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "keepTime": false,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "跨地明细",
+      "type": "link",
+      "icon": "search",
+      "tooltip": "合并查询已接入地区的明细，试点已接入北京",
+      "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22logs%22%3A%7B%22datasource%22%3A%22onelog-regions%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22onelog-regions%22%2C%22type%22%3A%22victoriametrics-logs-datasource%22%7D%2C%22editorMode%22%3A%22builder%22%2C%22queryType%22%3A%22instant%22%2C%22expr%22%3A%22*%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-2h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "keepTime": false,
+      "includeVars": false,
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "请求量",
+      "description": "按 Beacon 处理时间统计已登记的请求完成日志。",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "onelog-metrics" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (region, app_id, route) (increase(app_http_requests_total[$__rate_interval]))", "legendFormat": "{{region}} {{app_id}} {{route}}" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "5xx 比例",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "onelog-metrics" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "(sum by (region, app_id) (rate(app_http_requests_total{status=~\"5..\"}[$__rate_interval])) or 0 * sum by (region, app_id) (rate(app_http_requests_total[$__rate_interval]))) / (sum by (region, app_id) (rate(app_http_requests_total[$__rate_interval])) > 0)", "legendFormat": "{{region}} {{app_id}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Beacon 队列占用率",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "onelog-metrics" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "max by (region, writer_id, component_id) (vector_buffer_byte_size) / max by (region, writer_id, component_id) (vector_buffer_max_byte_size)", "legendFormat": "{{region}} {{component_id}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "日志检索与运维",
+      "type": "text",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "options": {
+        "mode": "markdown",
+        "content": "从顶部入口打开 Explore，先选时间。Builder 的 Filter 可按应用（`app_id`）、地区（`region`）、类型（`log_type`）或级别（`level`）筛选。\n\n切到 Code 后，可用 `{app_id=\"APP-aaa\"} level:=\"INFO\"`，引号括起的关键词用于匹配日志正文。\n\n生产备份目标待配置。"
+      }
+    }
+  ]
+}

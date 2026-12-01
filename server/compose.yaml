@@ -1,0 +1,91 @@
+name: onelog-server
+
+x-logs: &logs
+  image: ${ONELOG_VLOGS_IMAGE:-victoriametrics/victoria-logs:v1.55.0@sha256:7bec543b83cbff641e4b568c6f28d8e9cd779e4eab3add9f8806c32af23ea1e1}
+  restart: unless-stopped
+
+services:
+  critical:
+    <<: *logs
+    command: [-storageDataPath=/data, -retentionPeriod=90d]
+    volumes: [critical:/data]
+
+  audit:
+    <<: *logs
+    command: [-storageDataPath=/data, -retentionPeriod=365d]
+    volumes: [audit:/data]
+
+  federated:
+    <<: *logs
+    command:
+      - -storageNode=${ONELOG_BEACON_TARGET:?set Beacon query host and port}
+      - -storageNode.tls=true
+      - -storageNode.tlsCAFile=/tls/ca.crt
+      - -storageNode.bearerTokenFile=/tls/beacon-query.token
+      - -insert.disable
+      - -search.maxQueryDuration=20s
+    volumes:
+      - ${ONELOG_CENTER_TLS_DIR:?set center TLS directory}:/tls:ro
+
+  metrics:
+    image: ${ONELOG_VM_IMAGE:-victoriametrics/victoria-metrics:v1.138.0@sha256:b9b667f6709f20044328ddefae8869c56ced840ebafdf89bc3bba1f28f2d7e60}
+    command: [-storageDataPath=/data, -retentionPeriod=180d]
+    volumes: [metrics:/data]
+    restart: unless-stopped
+
+  vmauth:
+    image: ${ONELOG_VMAUTH_IMAGE:-victoriametrics/vmauth:v1.138.0@sha256:a6235ec2d1f22ac7458c60af15d04be564d6b1e1f51098f76baf99cc3eacb278}
+    command:
+      - -auth.config=/etc/onelog/auth.yaml
+      - -httpListenAddr=:8427
+      - -backend.TLSCAFile=/tls/ca.crt
+    environment:
+      ONELOG_BEACON_QUERY_URL: https://${ONELOG_BEACON_TARGET:?set Beacon query host and port}
+      ONELOG_BEACON_QUERY_TOKEN: ${ONELOG_BEACON_QUERY_TOKEN:?set Beacon query token}
+      ONELOG_CRITICAL_TOKEN: ${ONELOG_CRITICAL_TOKEN:?set critical token}
+      ONELOG_AUDIT_TOKEN: ${ONELOG_AUDIT_TOKEN:?set audit token}
+      ONELOG_METRICS_TOKEN: ${ONELOG_METRICS_TOKEN:?set metrics token}
+      ONELOG_OPS_TOKEN: ${ONELOG_OPS_TOKEN:?set ops token}
+    volumes:
+      - ./auth.yaml:/etc/onelog/auth.yaml:ro
+      - ${ONELOG_CENTER_TLS_DIR:?set center TLS directory}:/tls:ro
+    depends_on: [critical, audit, federated, metrics]
+    restart: unless-stopped
+
+  ingress:
+    image: ${ONELOG_NGINX_IMAGE:-nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284}
+    ports:
+      - "${ONELOG_CENTER_BIND:-127.0.0.1}:${ONELOG_CENTER_PORT:-8427}:8443"
+    volumes:
+      - ./ingress.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${ONELOG_CENTER_TLS_DIR:?set center TLS directory}:/tls:ro
+    depends_on: [vmauth]
+    restart: unless-stopped
+
+  grafana:
+    image: ${ONELOG_GRAFANA_IMAGE:-grafana/grafana:12.3.3@sha256:9e1e77ade304069aee3196e9a4f210830e96e80ce9a2640891eccc324b152faf}
+    environment:
+      GF_SECURITY_ADMIN_USER: ${ONELOG_GRAFANA_USER:-logamdin}
+      GF_SECURITY_ADMIN_PASSWORD: ${ONELOG_GRAFANA_PASSWORD:?set Grafana password}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_PLUGINS_PREINSTALL_SYNC: victoriametrics-logs-datasource@${ONELOG_LOGS_PLUGIN_VERSION:-0.27.1}
+      ONELOG_OPS_TOKEN: ${ONELOG_OPS_TOKEN:?set ops token}
+      HTTPS_PROXY: ${ONELOG_DOWNLOAD_PROXY:-}
+      NO_PROXY: localhost,127.0.0.1,vmauth
+    ports:
+      - "127.0.0.1:${ONELOG_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro
+      - ./grafana/dashboards:/var/lib/onelog/dashboards:ro
+    depends_on: [vmauth]
+    restart: unless-stopped
+
+volumes:
+  critical:
+  audit:
+  metrics:
+  grafana:
