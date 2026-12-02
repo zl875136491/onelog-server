@@ -77,6 +77,7 @@ void main() {
 
 const canvas = document.querySelector(".dawn-current");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const maxRenderPixels = 12_000_000;
 
 function startDawnCurrent() {
   const gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
@@ -145,11 +146,12 @@ function startDawnCurrent() {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
-    const scale = Math.min(1, Math.sqrt(650000 / (width * height)));
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(resolution, canvas.width, canvas.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const scale = Math.min(dpr, Math.sqrt(maxRenderPixels / (width * height)));
+    canvas.width = Math.max(1, Math.floor(width * scale));
+    canvas.height = Math.max(1, Math.floor(height * scale));
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform2f(resolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
     draw(reducedMotion.matches ? 2.5 : (performance.now() - started) / 1000);
   }
 
