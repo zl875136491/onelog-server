@@ -81,6 +81,8 @@ python3 ops/smoke.py --center-url https://host.docker.internal:8427 \
 
 登录页使用 Dawn Current 背景，向已经准入的 ITCODE 发送四位光圈验证码。发送后在同一面板输入验证码，验证成功后进入 Grafana。验证码五分钟内有效，单次使用。请求间隔、发送次数和验证次数均有限制。这个流程调用 ONE Login 的 `gquan` 服务，因此 APP Token 必须绑定该服务。登录和代理在同一个 HTTPS 域名处理，无需登记 Broker 回调。
 
+![统一日志管理平台登录页，显示 Dawn Current 背景、ITCODE 输入框和光圈验证码按钮](docs/screenshots/grafana-login.jpg)
+
 在 `ONELOG_GRAFANA_AUTH_DIR` 下准备以下私有文件。将首位准入管理员的 ITCODE 写入允许清单，使用 `Admin` 角色。
 
 - `bin/onelog-grafana-login` 是从 `server/login` 构建的目标平台二进制。
@@ -103,6 +105,8 @@ docker compose --env-file /private/center.env --env-file /private/grafana-ui.env
 ### Grafana 用户页的准入管理
 
 登录后，从「管理 → 用户和访问权限 → 用户 → 准入管理」点击「添加准入」，在弹窗输入 ITCODE 并设置初始组织角色。默认「查看者」，也可选择「编辑者」或「组织管理员」。准入管理员权限由清单独立授予。原有字符串形式的清单由网关自动读取，旧的 `Admin` 保留准入权限。
+
+![Grafana 用户页的准入管理标签，显示组织角色、准入权限和添加准入按钮](docs/screenshots/grafana-admission.png)
 
 准入标签使用 Grafana 现有的标签、表格、选择器和确认对话框。生成脚本以 Grafana 12.3.3 的原版前端资源为输入，校验摘要并重新计算资源文件名和入口完整性。在升级 Grafana 时，先更新适配并验收用户页。
 
