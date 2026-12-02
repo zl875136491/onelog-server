@@ -75,6 +75,49 @@ python3 ops/smoke.py --center-url https://host.docker.internal:8427 \
 
 切到 **Code** 可直接写 LogsQL。比如 `{app_id="APP-aaa"} level:="INFO"` 查应用的 INFO 日志，`{app_id="APP-aaa"} "timeout"` 查正文关键词，`audit_action:=permission_change` 可在审计源查权限变更。地区源的 `retention_class` 可区分 `regional_only`、`critical` 和 `audit`。 [VictoriaLogs 查询编辑器](https://docs.victoriametrics.com/victorialogs/integrations/grafana/#query-builder)
 
+## Grafana HTTPS 与准入登录
+
+使用 `server/grafana-https.compose.yaml` 启用 NGINX HTTPS 和 Grafana 认证代理。申请证书覆盖的内网域名，使其解析到中心机，并开放公司内网到中心机的 TCP 443。部署使用的证书、私钥和 ONE Login APP Token 放在中心机受限目录。
+
+登录页使用 Dawn Current 背景，向已经准入的 ITCODE 发送四位光圈验证码。发送后在同一面板输入验证码，验证成功后进入 Grafana。验证码五分钟内有效，单次使用。请求间隔、发送次数和验证次数均有限制。这个流程调用 ONE Login 的 `gquan` 服务，因此 APP Token 必须绑定该服务。登录和代理在同一个 HTTPS 域名处理，无需登记 Broker 回调。
+
+在 `ONELOG_GRAFANA_AUTH_DIR` 下准备以下私有文件。将首位准入管理员的 ITCODE 写入允许清单，使用 `Admin` 角色。
+
+- `bin/onelog-grafana-login` 是从 `server/login` 构建的目标平台二进制。
+- `secrets/app-token` 是 OneLog 正式环境绑定 `gquan` 的 APP Token。
+- `state/allowed.json` 是持久准入清单，例如 `{"owner.itcode":"Admin"}`。
+- `tls/front.crt` 是完整证书链，`tls/front.key` 是私钥。
+
+在附加的 Compose 环境文件中设置 `ONELOG_GRAFANA_DOMAIN` 和 `ONELOG_GRAFANA_AUTH_DIR`。确认 `172.29.39.0/29` 与现有网络互不重叠。使用 `server/grafana-https.nginx.conf` 替换域名、证书路径和监听端口占位符。默认代理回环端口为 `13001`。运行 `nginx -t` 后重载宿主机 NGINX。
+
+```sh
+cd server
+docker compose --env-file /private/center.env --env-file /private/grafana-ui.env \
+  -f compose.yaml -f grafana-https.compose.yaml config --quiet
+docker compose --env-file /private/center.env --env-file /private/grafana-ui.env \
+  -f compose.yaml -f grafana-https.compose.yaml up -d --no-deps grafana-login
+```
+
+先在 HTTPS 入口用管理员账号验证光圈收码和验码。随后启用原生准入界面的覆盖配置并更新 Grafana，收口到 HTTPS 入口。此操作保留 Grafana 的原有数据卷。
+
+### Grafana 用户页的准入管理
+
+登录后，从「管理 → 用户和访问权限 → 用户 → 准入管理」点击「添加准入」，在弹窗输入 ITCODE 并设置初始组织角色。默认「查看者」，也可选择「编辑者」或「组织管理员」。准入管理员权限由清单独立授予。原有字符串形式的清单由网关自动读取，旧的 `Admin` 保留准入权限。
+
+准入标签使用 Grafana 现有的标签、表格、选择器和确认对话框。生成脚本以 Grafana 12.3.3 的原版前端资源为输入，校验摘要并重新计算资源文件名和入口完整性。在升级 Grafana 时，先更新适配并验收用户页。
+
+从原版镜像的 `/usr/share/grafana/public/build` 提取 `UserListPage.dee3013ee36d1c66c7a4.js`、`runtime.f613ddeb1c6e63007ade.js` 和 `assets-manifest.json`，放入私有构建目录。以仓库的 `server/` 为工作目录运行：
+
+```sh
+python3 grafana-admission/build.py /private/original-grafana-build "$ONELOG_GRAFANA_AUTH_DIR/grafana-native"
+docker compose --env-file /private/center.env --env-file /private/grafana-ui.env \
+  --env-file "$ONELOG_GRAFANA_AUTH_DIR/grafana-native/admission.env" \
+  -f compose.yaml -f grafana-https.compose.yaml -f grafana-admission.compose.yaml \
+  up -d --no-deps grafana grafana-login
+```
+
+此后更新 Grafana 时沿用三个 Compose 文件和生成的资源变量。更新 APP Token 时替换受限文件并重启 `grafana-login`，重启后浏览器需重新验证。
+
 ## 日志回补
 
 等待原队列补传后，按地区和有明确起止时间的窗口比较稳定事件 ID。先运行 `ops/replay.py` 预览差异，确认后在同一命令加 `--apply`。同一时间窗串行操作。脚本按审计或普通关键类别写入，逐批限速并检查可查结果。

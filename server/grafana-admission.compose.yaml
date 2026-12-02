@@ -1,0 +1,6 @@
+services:
+  grafana:
+    volumes:
+      - ${ONELOG_GRAFANA_AUTH_DIR:?set private Grafana login directory}/grafana-native/assets-manifest.json:/usr/share/grafana/public/build/assets-manifest.json:ro
+      - ${ONELOG_GRAFANA_AUTH_DIR:?set private Grafana login directory}/grafana-native/${ONELOG_ADMISSION_PAGE:?build the Grafana Users chunk}:/usr/share/grafana/public/build/${ONELOG_ADMISSION_PAGE:?build the Grafana Users chunk}:ro
+      - ${ONELOG_GRAFANA_AUTH_DIR:?set private Grafana login directory}/grafana-native/${ONELOG_ADMISSION_RUNTIME:?build the Grafana entrypoint}:/usr/share/grafana/public/build/${ONELOG_ADMISSION_RUNTIME:?build the Grafana entrypoint}:ro

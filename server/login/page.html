@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if eq .Mode "logout"}}退出登录 · {{end}}统一日志管理平台</title>
+  <link rel="icon" href="/onelog-auth/assets/grafana.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/onelog-auth/assets/login.css">
+  <script src="/onelog-auth/assets/dawn-current.js" defer></script>
+  {{if ne .Mode "logout"}}<script src="/onelog-auth/assets/login.js" defer></script>{{end}}
+</head>
+<body>
+  <canvas class="dawn-current" aria-hidden="true"></canvas>
+  <main class="card" aria-labelledby="site-title">
+    <h1 id="site-title">
+      <img src="/onelog-auth/assets/grafana.svg" width="44" height="44" alt="">
+      <span>统一日志管理平台</span>
+    </h1>
+
+    {{if eq .Mode "logout"}}
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit">退出登录</button>
+      <a class="secondary" href="/">返回日志平台</a>
+    </form>
+    {{else}}
+    <form id="send-code" method="post" action="/login/code" {{if ne .Mode "send"}}hidden{{end}}>
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="next" value="{{.Next}}">
+      <label for="itcode">ITCODE</label>
+      <input id="itcode" name="itcode" value="{{.ITCode}}" placeholder="输入工号账号" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" {{if eq .Mode "send"}}autofocus{{end}} required>
+      <button type="submit">发送光圈验证码</button>
+    </form>
+
+    <form id="verify-code" method="post" action="/login/verify" {{if ne .Mode "verify"}}hidden{{end}}>
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="next" value="{{.Next}}">
+      <label for="code">四位验证码</label>
+      <p class="hint" id="code-hint">请在光圈查看验证码，验证码 5 分钟内有效。</p>
+      <input id="code" name="code" aria-describedby="code-hint" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" {{if eq .Mode "verify"}}autofocus{{end}} required>
+      <button type="submit">登录</button>
+      <a id="change-itcode" class="secondary" href="/login?next={{.Next}}">更换账号或重新获取验证码</a>
+    </form>
+    <p id="message" class="message" role="alert" {{if not .Message}}hidden{{end}}>{{.Message}}</p>
+    {{end}}
+  </main>
+</body>
+</html>
